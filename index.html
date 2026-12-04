@@ -1133,11 +1133,11 @@ html:lang(ar) .life dd,html:lang(ar) .origin,html:lang(ar) .wish,html:lang(ar) p
 .offer.free.base .claim{color:#f6efdf;background:linear-gradient(180deg,#3a3152,#1f1933);box-shadow:inset 0 1px 0 #ffffff2e}
 .offer.taken.free.base .claim{background:#221b2512;color:var(--dim)}
 /* Basic packs can also be opened in one run. */
-.base-batch{flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:36px;max-width:min(100%,19rem);margin:0 0 9px;padding:5px 17px;border:1px solid #b08a45;border-radius:18px;background:linear-gradient(180deg,#f8e7b7,#e6c46e);color:#4e3518;box-shadow:inset 0 1px 0 #fff8,0 3px 9px #6f4e2529;font:inherit;font-size:12px;font-weight:750;line-height:1.25;text-align:center;overflow-wrap:anywhere;touch-action:manipulation}
-.base-batch[hidden]{display:none}
-.base-batch:active{transform:scale(.96)}
-.base-batch:disabled{opacity:.5}
-.base-batch:focus-visible{outline:2px solid #8a6333;outline-offset:2px}
+.pack-batch{flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:36px;max-width:min(100%,19rem);margin:0 0 9px;padding:5px 17px;border:1px solid #b08a45;border-radius:18px;background:linear-gradient(180deg,#f8e7b7,#e6c46e);color:#4e3518;box-shadow:inset 0 1px 0 #fff8,0 3px 9px #6f4e2529;font:inherit;font-size:12px;font-weight:750;line-height:1.25;text-align:center;overflow-wrap:anywhere;touch-action:manipulation}
+.pack-batch[hidden]{display:none}
+.pack-batch:active{transform:scale(.96)}
+.pack-batch:disabled{opacity:.5}
+.pack-batch:focus-visible{outline:2px solid #8a6333;outline-offset:2px}
 .card.batch-flip .card-body{animation:batch-flip .16s var(--ease) both}
 @keyframes batch-flip{from{opacity:.65;transform:perspective(520px) rotateY(-31deg)}to{opacity:1;transform:perspective(520px) rotateY(0)}}
 /* Keep the tint on successive fast flips even though the long intro is skipped. */
@@ -1333,7 +1333,7 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
         </button>
       </div>
     </div>
-    <button type="button" class="base-batch" id="baseBatchButton" hidden>基础包连抽</button>
+    <button type="button" class="pack-batch" id="packBatchButton" hidden>一键打开所有包</button>
     <div class="tray-wrap" id="trayWrap" hidden><div class="tray-shell"><div class="tray" id="tray" role="list" aria-label="我的卡包"></div></div></div>
   </section>
   <section class="result" id="resultView" hidden aria-label="抽到的人生档案">
@@ -12057,10 +12057,10 @@ const views={home:byId('homeView'),result:byId('resultView'),binder:byId('binder
 const stage=byId('stage'),pouch=byId('pouch'),card=byId('personCard'),cardStage=byId('cardStage'),dialog=byId('dialog'),packWrap=byId('packWrap');
 let screen='home',viewed=null,resultSource='home',binderReturn=null,opening=false,binderFilter=false,binderTier=null,binderPage=0,returnFocus=null;
 const BINDER_PAGE=20;
-const baseBatchButton=byId('baseBatchButton'),BATCH_UNLOCK_LEVEL=20;
-const canBatchOpen=()=>save.level.lv>=BATCH_UNLOCK_LEVEL&&save.currentPack===BASIC_PACK&&shownCount(BASIC_PACK)>0;
-function updateBaseBatchButton(){baseBatchButton.hidden=!canBatchOpen();}
-let batchOpening=false,batchTimer=0,batchCue=null;
+const packBatchButton=byId('packBatchButton');
+const canBatchOpen=()=>shownCount(save.currentPack)>1;
+function updatePackBatchButton(){packBatchButton.hidden=!canBatchOpen();}
+let batchOpening=false,batchTimer=0,batchCue=null,batchPackKey=null,batchName='';
 const tierFilter=byId('tierFilter'),binderSortSelect=byId('binderSort'),binderStats=new Map();
 const binderSortLabels={
   zh:['图鉴排序','从高到低排序','最新收录','体质','智力','幸福','名气','相貌','运气','一生寿命'],
@@ -12592,17 +12592,19 @@ function namesake(name){
   return drawFromPack('base:1').person;
 }
 // Asks for the name before the pack can be torn. Returns true while the pack is still waiting for it.
-function needsPastName(){
+function needsPastName(forBatch=false){
   const kind=namePackKind();
   if(!kind||pending&&save.pending?.name)return false;
   if(pastName&&!pending)return false;
-  openDialog(NAME_PACKS[kind][0],`<p class="gift-lead">${NAME_PACKS[kind][1]}</p><input class="gift-input" id="pastInput" maxlength="20" autocomplete="off" placeholder="你的名字"><div class="share-actions"><button type="button" class="claim" data-past>确定</button></div>`);
+  openDialog(NAME_PACKS[kind][0],`<p class="gift-lead">${NAME_PACKS[kind][1]}</p><input class="gift-input" id="pastInput" maxlength="20" autocomplete="off" placeholder="你的名字"><div class="share-actions"><button type="button" class="claim" data-past data-batch="${forBatch}">确定</button></div>`);
   return true;
 }
 dialog.addEventListener('click',event=>{
-  if(!event.target.closest('[data-past]'))return;
+  const button=event.target.closest('[data-past]');
+  if(!button)return;
   const name=byId('pastInput').value.trim();if(!name)return;
   pastName=name;pending=null;save.pending=null;dialog.close();
+  if(button.dataset.batch==='true')startPackBatch();
 });
 function parkPending(){ // set the pre-drawn pack aside, untouched, until the player comes back to it
   if(!pending||!save.pending)return;
@@ -12800,7 +12802,7 @@ function prepareNext(){
   if(!mobileRender)pouch.focus({preventScroll:true});
 }
 function recoverPackInput(){
-  stopBaseBatch();
+  stopPackBatch();
   cancelTearFrame();opening=false;clickBlocked=false;
   if(grip){try{clearGrip();}catch{grip=null;}}
   stage.classList.remove('opening');pack3d.flyStart=0;pouch.removeAttribute('aria-busy');
@@ -12860,10 +12862,12 @@ function clearBatchPlayback(){
   cue.unlisten?.();
   for(const source of cue.sources){try{source.stop();}catch{}}
 }
-function stopBaseBatch(){
+function stopPackBatch(){
   clearBatchPlayback();
   batchOpening=false;
-  baseBatchButton.disabled=false;
+  batchPackKey=null;
+  batchName='';
+  packBatchButton.disabled=false;
   card.inert=false;
   byId('favoriteButton').disabled=false;
   if(screen==='result'&&resultSource==='batch'){
@@ -12877,7 +12881,7 @@ function batchVisualFinished(cue,quick=false){
   cue.quick=quick;
   if(!cue.waiting&&!document.hidden){
     // Give a muted card time to read when there is no audio clock to follow.
-    batchTimer=setTimeout(advanceBaseBatch,quick?520:0);
+    batchTimer=setTimeout(advancePackBatch,quick?520:0);
   }
 }
 function waitForBatchCue(cue){
@@ -12899,7 +12903,7 @@ function waitForBatchCue(cue){
   cue.finished.then(()=>{
     if(batchCue!==cue||!cue.waiting)return;
     stopWatching();cue.waiting=false;
-    advanceBaseBatch();
+    advancePackBatch();
   });
 }
 function presentBatchCard(person){
@@ -12909,17 +12913,19 @@ function presentBatchCard(person){
 }
 function showBatchCard(person){
   checkTrophies();
-  batchOpening=(save.packs[BASIC_PACK]??0)>0;
+  batchOpening=revealQueue.length>0||save.currentPack===batchPackKey&&shownCount(batchPackKey)>0;
+  if(!batchOpening){batchPackKey=null;batchName='';packBatchButton.disabled=false;}
   presentBatchCard(person);
-  if(!batchOpening)baseBatchButton.disabled=false;
 }
-function advanceBaseBatch(){
+function advancePackBatch(){
   batchTimer=0;
   if(!batchOpening||screen!=='result'||document.hidden)return;
-  if(save.currentPack!==BASIC_PACK||!hasPack()){stopBaseBatch();return;}
   try{
+    if(revealQueue.length){showBatchCard(revealQueue.shift());return;}
+    if(save.currentPack!==batchPackKey||!shownCount(batchPackKey)){stopPackBatch();return;}
+    if(batchName)pastName=batchName;
     createPending();
-    if(!pending||save.pending?.pack!==BASIC_PACK){stopBaseBatch();return;}
+    if(!pending||save.pending?.pack!==batchPackKey){stopPackBatch();return;}
     const person=collectPendingPack(true);
     pending=null;
     showBatchCard(person);
@@ -12929,13 +12935,19 @@ function advanceBaseBatch(){
     recoverPackInput();
   }
 }
-baseBatchButton.addEventListener('click',()=>{
+function startPackBatch(){
   if(batchOpening||opening||swapping||grip||chestBusy||dialog.open||
       !levelDialog.hidden||screen!=='home'||!canBatchOpen())return;
-  batchOpening=true;baseBatchButton.disabled=true;
-  try{dismissGuide();cancelTearFrame();createPending();animateTear();}
-  catch(e){console.warn('Batch opening interrupted',e);recoverPackInput();}
-});
+  if(!save.parked?.[save.currentPack]?.name&&needsPastName(true))return;
+  batchPackKey=save.currentPack;
+  batchOpening=true;packBatchButton.disabled=true;
+  try{
+    dismissGuide();cancelTearFrame();createPending();
+    batchName=save.pending?.name??'';
+    animateTear();
+  }catch(e){console.warn('Batch opening interrupted',e);recoverPackInput();}
+}
+packBatchButton.addEventListener('click',startPackBatch);
 document.addEventListener('visibilitychange',()=>{
   if(!batchOpening||screen!=='result'||resultSource!=='batch'||!viewed)return;
   if(document.hidden){clearBatchPlayback();endCeremony();return;}
@@ -13461,7 +13473,7 @@ function renderTray(){
 function renderPile(){
   const key=save.currentPack,total=shownCount(key),chip=byId('pileCount');
   chip.hidden=false;if(chip.textContent!=='×'+total)chip.textContent='×'+total;stage.classList.toggle('no-packs',total<1);
-  updateBaseBatchButton();
+  updatePackBatchButton();
 }
 function syncCurrentPack(){
   if(!save.packs[save.currentPack]){const next=ownedPacks()[0]??'base:1';if(next!==save.currentPack){save.currentPack=next;storeSave();}} // the next pack in the tray takes the empty spot
@@ -13746,7 +13758,7 @@ function renderDock(){
 
 }
 function renderLevel(){
-  renderDock();renderChest();updateBaseBatchButton();
+  renderDock();renderChest();updatePackBatchButton();
   if(renderLevel.lastLv!==levelShown.lv){renderLevel.lastLv=levelShown.lv;levelNum.textContent=levelShown.lv+' 级';}
   [...levelBar.children].forEach((cell,i)=>{const on=i<levelShown.charge;cell.classList.toggle('on',on);if(!cellTimers.has(cell)){cell.classList.remove('tint');if(on)paintCell(cell,levelShown.tints[i]??0);else{cell.style.background='';cell.classList.remove('ur');}}});
 }
@@ -14561,23 +14573,23 @@ for(const [locale,[title,...wishes]] of Object.entries({"en":["Investor","I want
   });
 }
 for(const [locale,label] of Object.entries({
-  "en":"Open all basic packs",
-  "zh-Hant":"基礎包連抽",
-  "ja":"基本パックをまとめて開封",
-  "ko":"기본 팩 연속 개봉",
-  "es":"Abrir todos los sobres básicos",
-  "pt":"Abrir todos os pacotes básicos",
-  "fr":"Ouvrir tous les paquets de base",
-  "de":"Alle Basispacks öffnen",
-  "it":"Apri tutti i pacchetti base",
-  "ru":"Открыть все базовые наборы",
-  "ar":"افتح كل الحزم الأساسية",
-  "hi":"सभी बेसिक पैक खोलें",
-  "id":"Buka semua paket dasar",
-  "tr":"Tüm temel paketleri aç",
-  "vi":"Mở tất cả gói cơ bản",
-  "th":"เปิดแพ็กพื้นฐานทั้งหมด",
-}))I18N[locale].words['基础包连抽']=label;
+  "en":"Open all packs",
+  "zh-Hant":"一鍵打開所有卡包",
+  "ja":"すべてのパックを開封",
+  "ko":"모든 팩 열기",
+  "es":"Abrir todos los sobres",
+  "pt":"Abrir todos os pacotes",
+  "fr":"Ouvrir tous les paquets",
+  "de":"Alle Packs öffnen",
+  "it":"Apri tutti i pacchetti",
+  "ru":"Открыть все наборы",
+  "ar":"افتح كل الحزم",
+  "hi":"सभी पैक खोलें",
+  "id":"Buka semua paket",
+  "tr":"Tüm paketleri aç",
+  "vi":"Mở tất cả gói",
+  "th":"เปิดทุกแพ็ก",
+}))I18N[locale].words['一键打开所有包']=label;
 updateSharedDock(screen);
 setLang(detectLang(),false);paintLangButton();
 initAuthorNote();
